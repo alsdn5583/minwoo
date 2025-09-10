@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>턴제 파티 배틀</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#0f172a; --ink:#e5e7eb; --muted:#9ca3af; --blue:#3b82f6; --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --violet:#8b5cf6;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans KR",sans-serif; color:var(--ink); background:radial-gradient(1200px 600px at 15% 10%, #1f2937 0, transparent 60%), linear-gradient(180deg,#0b1220,#0a1222)}
+  .wrap{display:grid; grid-template-columns:1.1fr .9fr; gap:14px; height:100%; padding:14px}
+  @media (max-width:1024px){.wrap{grid-template-columns:1fr; grid-template-rows:auto auto}}
+  .card{background:rgba(17,24,39,.85); border:1px solid rgba(148,163,184,.2); border-radius:18px; padding:14px; backdrop-filter:blur(8px); box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  h1{margin:4px 0 10px; font-size:20px}
+  .arena{position:relative; height:520px; overflow:hidden; border-radius:12px; background:linear-gradient(180deg,#0a1726,#0a2134)}
+  .ground{position:absolute; left:0; right:0; bottom:0; height:40%; background:linear-gradient(180deg,#0a2a2a,#041014)}
+  .cloud{position:absolute; top:20px; width:140px; height:60px; background:#0e2236; border-radius:999px}
+  .cloud:after{content:""; position:absolute; left:30px; top:-20px; width:90px; height:70px; background:#0e2236; border-radius:999px}
+  .unit{position:absolute; width:140px; height:120px; border:1px solid rgba(148,163,184,.25); border-radius:14px; background:rgba(255,255,255,.04); display:grid; grid-template-rows:auto 6px 6px; padding:8px; transition:transform .2s ease}
+  .ally{outline:1px solid rgba(59,130,246,.35)}
+  .enemy{outline:1px solid rgba(239,68,68,.35)}
+  .name{font-weight:700; font-size:14px}
+  .hp,.mp{height:6px; background:#0b1422; border-radius:999px; overflow:hidden; border:1px solid rgba(148,163,184,.2)}
+  .hp>i{display:block; height:100%; background:linear-gradient(90deg,#ef4444,#f97316)}
+  .mp>i{display:block; height:100%; background:linear-gradient(90deg,#22d3ee,#3b82f6)}
+  .fx{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none}
+  .hit{animation:hit .25s ease}
+  @keyframes hit{0%{transform:translateX(0)} 25%{transform:translateX(-6px)} 50%{transform:translateX(6px)} 100%{transform:translateX(0)}}
+  .float{position:absolute; left:50%; transform:translateX(-50%); top:-14px; font-weight:800}
+  .dmg{color:#fecaca}
+  .heal{color:#bbf7d0}
+  .guard{filter:drop-shadow(0 0 6px #93c5fd)}
+
+  .ui{display:grid; gap:10px}
+  .row{display:flex; gap:8px; flex-wrap:wrap}
+  .btn{cursor:pointer; border:none; border-radius:12px; padding:10px 12px; font-weight:700; color:#fff; background:linear-gradient(180deg,var(--blue),#2563eb); box-shadow:0 6px 16px rgba(59,130,246,.35)}
+  .btn.ghost{background:transparent; color:var(--ink); border:1px solid rgba(148,163,184,.35); box-shadow:none}
+  .btn:disabled{opacity:.55; cursor:not-allowed}
+  .tabs{display:flex; gap:8px}
+  .tab{padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(148,163,184,.2); font-size:13px}
+  .meter{height:10px; background:#0b1422; border-radius:999px; overflow:hidden; border:1px solid rgba(148,163,184,.2)}
+  .xp>i{display:block; height:100%; background:linear-gradient(90deg,#84cc16,#22c55e)}
+  .log{height:200px; overflow:auto; padding:10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px dashed rgba(148,163,184,.25); font-size:14px; line-height:1.5}
+  .log p{margin:0 0 6px}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="arena" id="arena" aria-label="전장">
+      <div class="cloud" style="left:60px"></div>
+      <div class="cloud" style="left:260px; top:60px; scale:.8"></div>
+      <div class="cloud" style="left:520px; top:30px; scale:1.2"></div>
+      <div class="ground"></div>
+      <!-- 유닛 카드가 JS로 배치됩니다 -->
+    </div>
+  </div>
+
+  <div class="card ui">
+    <h1>턴제 파티 배틀</h1>
+    <div class="tabs">
+      <div class="tab" id="partyTab">파티</div>
+      <div class="tab" id="stageTab">스테이지 1-1</div>
+      <div class="tab" id="turnTab">현재 턴: <b id="turnWho">아군</b></div>
+    </div>
+
+    <div class="row">
+      <button class="btn" id="btnAttack">기본공격</button>
+      <button class="btn" id="btnSkill1">스킬1</button>
+      <button class="btn" id="btnSkill2">스킬2</button>
+      <button class="btn" id="btnGuard">방어</button>
+      <button class="btn" id="btnItem">포션</button>
+      <button class="btn ghost" id="btnNext">다음 웨이브</button>
+    </div>
+
+    <div class="meter xp"><i id="xpBar" style="width:0%"></i></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="muted">조작: 마우스로 명령 선택. 단축키(Shortcut(바로가기)): A(공격), Q/W(스킬1/2), D(방어), I(아이템), N(다음 웨이브).</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  // ===== 데이터 구조 =====
+  function rnd(a,b){return Math.floor(Math.random()*(b-a+1))+a}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+  const arena = document.getElementById('arena');
+  const logEl = document.getElementById('log');
+  const xpBar = document.getElementById('xpBar');
+  const turnWho = document.getElementById('turnWho');
+
+  const ui = {
+    attack: document.getElementById('btnAttack'),
+    s1: document.getElementById('btnSkill1'),
+    s2: document.getElementById('btnSkill2'),
+    guard: document.getElementById('btnGuard'),
+    item: document.getElementById('btnItem'),
+    next: document.getElementById('btnNext'),
+  };
+
+  const State = {PLAYER:'PLAYER', ENEMY:'ENEMY', WIN:'WIN', LOSE:'LOSE'};
+
+  const player = {
+    lv:1, exp:0,
+    party:[
+      { id:'knight', name:'나이트', maxHp:120, hp:120, mp:20, maxMp:20, atk:14, def:6, alive:true, x:80,  y:320, color:'#60a5fa',
+        skills:[
+          {name:'방패 밀치기', cost:5, cd:3, cool:0, desc:'단일기(뎀지+기절 1턴)', use:(u,t)=>{const d=deal(u,t,1.1); t.stun=1; return `🛡️ ${u.name}의 방패 밀치기! ${t.name}에게 <b>${d}</b> 피해, <b>기절</b>.`; }},
+          {name:'수호의 외침', cost:0, cd:4, cool:0, desc:'아군 전체 방어↑ 1턴', use:(u,_t)=>{partyBuff('guard'); return `📣 ${u.name}의 수호의 외침! 아군이 방어 태세.`; }}
+        ]
+      },
+      { id:'archer', name:'아처',  maxHp:90, hp:90, mp:25, maxMp:25, atk:18, def:3, alive:true, x:80,  y:180, color:'#22c55e',
+        skills:[
+          {name:'연속 사격', cost:7, cd:3, cool:0, desc:'2회 타격', use:(u,t)=>{const a=deal(u,t,0.9); const b=deal(u,t,0.9); return `🏹 ${u.name}의 연속 사격! ${t.name}에게 <b>${a+b}</b> 총 피해.`;}},
+          {name:'집중 사격', cost:8, cd:4, cool:0, desc:'크리티컬↑ 단일', use:(u,t)=>{const d=deal(u,t,1.6,true); return `🎯 ${u.name}의 집중 사격! ${t.name}에게 <b>${d}</b> 치명 피해.`;}}
+        ]
+      },
+      { id:'mage',   name:'메이지', maxHp:80, hp:80, mp:35, maxMp:35, atk:22, def:2, alive:true, x:80,  y:40,  color:'#a78bfa',
+        skills:[
+          {name:'파이어볼', cost:6, cd:2, cool:0, desc:'단일 화염', use:(u,t)=>{const d=deal(u,t,1.4); return `🔥 ${u.name}의 파이어볼! ${t.name}에게 <b>${d}</b> 피해.`;}},
+          {name:'체인 라이트닝', cost:10, cd:5, cool:0, desc:'연쇄 번개(관통)', use:(u,_t)=>{let tot=0; for(const e of enemies.filter(e=>e.alive)){ tot+=deal(u,e,1.0); } return `⚡ ${u.name}의 체인 라이트닝! 적 전체에 <b>${tot}</b> 누적 피해.`;}}
+        ]
+      },
+    ]
+  };
+
+  let wave = 1;
+  let state = State.PLAYER;
+
+  let enemies = [];
+
+  function spawnWave(){
+    const make = () => ({name:'고블린', maxHp:60, hp:60, atk:12, def:2, alive:true, x:520+rnd(-30,30), y:rnd(60,380), color:'#f59e0b'});
+    const boss = () => ({name:'고블린 족장', maxHp:140, hp:140, atk:18, def:4, alive:true, x:560, y:220, color:'#ef4444', boss:true});
+    enemies = wave%3===0 ? [boss(), make()] : [make(), make(), make()];
+    renderUnits();
+    log(`<b>웨이브 ${wave}</b> 시작!`);
+    state = State.PLAYER; turnWho.textContent = '아군';
+    refreshButtons();
+  }
+
+  // ===== 전투 유틸 =====
+  function aliveParty(){ return player.party.filter(u=>u.alive); }
+  function aliveEnemies(){ return enemies.filter(e=>e.alive); }
+  function isWipe(uList){ return uList.every(u=>!u.alive); }
+
+  function calc(u,t, pow=1, crit=false){
+    const base = Math.max(1, Math.floor(u.atk*pow) - (t.def||0));
+    let dmg = base + rnd(-2,2);
+    if(crit) dmg = Math.floor(dmg*1.5);
+    if(t.guard) dmg = Math.floor(dmg*0.5);
+    return clamp(dmg,1,999);
+  }
+
+  function deal(u,t,pow=1, crit=false){
+    const d = calc(u,t,pow,crit);
+    t.hp = clamp(t.hp - d, 0, t.maxHp);
+    shake(t.node); floatText(t.node, `-${d}`, 'dmg');
+    if(t.hp===0) { t.alive=false; t.node.classList.add('hit'); }
+    updateBars(t);
+    return d;
+  }
+
+  function heal(u, amount){
+    const before=u.hp; u.hp=clamp(u.hp+amount,0,u.maxHp); floatText(u.node, `+${u.hp-before}`, 'heal'); updateBars(u);
+  }
+
+  function partyBuff(kind){
+    for(const u of aliveParty()) { if(kind==='guard'){ u.guard = true; u.node.classList.add('guard'); } }
+  }
+
+  function clearTurnFlags(){ for(const u of player.party){ u.guard=false; u.node.classList.remove('guard'); }
+    for(const e of enemies){ e.guard=false; e.node?.classList.remove('guard'); }
+  }
+
+  // ===== UI 렌더 =====
+  function renderUnits(){
+    arena.querySelectorAll('.unit').forEach(n=>n.remove());
+    // Allies
+    for(const u of player.party){ const n=unitNode(u,'ally'); n.style.left=u.x+'px'; n.style.top=u.y+'px'; arena.appendChild(n); u.node=n; updateBars(u); }
+    // Enemies
+    for(const e of enemies){ const n=unitNode(e,'enemy'); n.style.left=e.x+'px'; n.style.top=e.y+'px'; arena.appendChild(n); e.node=n; updateBars(e); }
+  }
+
+  function unitNode(u, side){
+    const n=document.createElement('div'); n.className = `unit ${side}`; n.tabIndex=0;
+    n.innerHTML = `<div class="name">${u.name}</div><div class="hp"><i style="width:100%"></i></div><div class="mp"><i style="width:${u.maxMp?100:0}%"></i></div><div class="fx"></div>`;
+    n.addEventListener('click', ()=>{ if(state===State.PLAYER) selectTarget(u); });
+    return n;
+  }
+
+  function updateBars(u){
+    const hp = u.node.querySelector('.hp i'); hp.style.width = `${(u.hp/u.maxHp)*100}%`;
+    const mp = u.node.querySelector('.mp i'); if(mp) mp.style.width = `${(u.mp||0)/(u.maxMp||1)*100}%`;
+  }
+
+  function floatText(node, text, cls){ const f=document.createElement('div'); f.className=`float ${cls||''}`; f.textContent=text; node.appendChild(f); setTimeout(()=>f.remove(),700); }
+  function shake(node){ node.classList.add('hit'); setTimeout(()=>node.classList.remove('hit'), 260); }
+
+  // ===== 로그 =====
+  function log(msg){ const p=document.createElement('p'); p.innerHTML=msg; logEl.appendChild(p); logEl.scrollTop=logEl.scrollHeight; }
+  function clearLog(){ logEl.innerHTML=''; }
+
+  // ===== 턴 진행 =====
+  let actingIndex = 0; // 아군의 차례 인덱스
+  let selectedTarget = null;
+
+  function refreshButtons(){
+    const actor = aliveParty()[actingIndex] || null;
+    const playerTurn = state===State.PLAYER && actor;
+    turnWho.textContent = playerTurn? `아군 (${actor.name})` : (state===State.ENEMY? '적군':'—');
+    for(const k of Object.values(ui)){ if(k instanceof HTMLElement) k.disabled = !playerTurn; }
+    if(actor){
+      ui.s1.textContent = actor.skills[0].name + (actor.skills[0].cool?` (${actor.skills[0].cool})`:"");
+      ui.s2.textContent = actor.skills[1].name + (actor.skills[1].cool?` (${actor.skills[1].cool})`:"");
+      ui.s1.disabled = ui.s1.disabled || actor.mp < actor.skills[0].cost || actor.skills[0].cool>0;
+      ui.s2.disabled = ui.s2.disabled || actor.mp < actor.skills[1].cost || actor.skills[1].cool>0;
+      ui.item.disabled = ui.item.disabled || actor._potions===0;
+    }
+    ui.next.disabled = !(state===State.WIN);
+  }
+
+  function beginTurn(){
+    clearTurnFlags(); selectedTarget = null;
+    const actor = aliveParty()[actingIndex];
+    if(!actor){ actingIndex = 0; enemyPhase(); return; }
+    // 스턴 체크
+    if(actor.stun){ log(`😵 ${actor.name}은(는) 기절로 행동 불가.`); actor.stun=0; actingIndex++; refreshButtons(); setTimeout(beginTurn, 400); return; }
+    refreshButtons();
+  }
+
+  function endPlayerAct(){
+    // 쿨다운 감소
+    const actor = aliveParty()[actingIndex];
+    for(const s of actor.skills) if(s.cool>0) s.cool--;
+    actingIndex++;
+    const left = aliveParty();
+    if(left.length===0){ state=State.LOSE; battleEnd(false); return; }
+    if(actingIndex>=left.length){ actingIndex=0; enemyPhase(); }
+    else { beginTurn(); }
+  }
+
+  function enemyPhase(){
+    state=State.ENEMY; refreshButtons(); turnWho.textContent='적군';
+    const foes = aliveEnemies();
+    let i=0;
+    function step(){
+      const e = foes[i];
+      if(!e){ // 종료
+        state=State.PLAYER; beginTurn(); return; }
+      if(e.stun){ log(`💫 ${e.name}이(가) 기절로 행동 불가.`); e.stun=0; i++; setTimeout(step, 350); return; }
+      // 타겟: 체력이 남은 아군 중 랜덤
+      const tgt = rndTarget(aliveParty());
+      e.guard=false;
+      if(Math.random()<0.15){ // 으르렁(버프)
+        e.guard=true; e.node.classList.add('guard'); log(`📣 ${e.name}이(가) 경계 태세!`); i++; setTimeout(step, 350); return;
+      }
+      const d=deal(e,tgt,1);
+      log(`⚔️ ${e.name}의 공격 → ${tgt.name} <b>${d}</b> 피해.`);
+      if(tgt.hp===0){ log(`☠️ ${tgt.name} 전투 불능.`); }
+      if(isWipe(aliveParty())) { state=State.LOSE; return battleEnd(false); }
+      i++; setTimeout(step, 450);
+    }
+    step();
+  }
+
+  function battleEnd(victory){
+    if(victory){
+      const totalExp = enemies.reduce((a,e)=>a+(e.boss?45:18),0);
+      player.exp += totalExp;
+      log(`<b>승리!</b> EXP ${totalExp} 획득.`);
+      levelCheck();
+      ui.next.disabled=false; state=State.WIN; turnWho.textContent='승리';
+    }else{
+      log('<b style="color:#fecaca">패배… 파티가 전멸했습니다.</b>');
+      // 간단한 패널티: 체력/마력 회복 후 같은 웨이브 재도전
+      for(const u of player.party){ u.alive=true; u.hp=u.maxHp; u.mp=u.maxMp; u.guard=false; u.stun=0; }
+      renderUnits(); refreshButtons();
+      state=State.PLAYER; beginTurn();
+    }
+  }
+
+  function levelCheck(){
+    const need = lvlNeed(player.lv);
+    while(player.exp >= need){ player.lv++; log(`🆙 파티 레벨 ${player.lv}! 능력치 상승.`); for(const u of player.party){ u.maxHp+=10; u.maxMp+=4; u.atk+=2; u.def+=1; u.hp=u.maxHp; u.mp=u.maxMp; updateBars(u); } }
+    const curNeed = lvlNeed(player.lv); const prevNeed = lvlNeed(player.lv-1);
+    const prog = clamp(((player.exp - prevNeed)/(curNeed - prevNeed))*100,0,100); xpBar.style.width = prog+'%';
+  }
+  function lvlNeed(l){ return [0,40,90,160,260,380,520,700,920][l] || 1200; }
+
+  function rndTarget(list){ return list.length? list[rnd(0,list.length-1)] : null; }
+
+  // ===== 플레이어 행동 =====
+  for(const u of player.party){ u._potions = 2; }
+
+  function ensureTarget(){ if(!selectedTarget || !selectedTarget.alive) selectedTarget = aliveEnemies()[0] || null; }
+
+  function selectTarget(u){ if(state!==State.PLAYER) return; if(enemies.includes(u)){ selectedTarget = u; floatText(u.node,'🎯',''); }
+  }
+
+  ui.attack.onclick = ()=>{ const actor = aliveParty()[actingIndex]; if(!actor) return; ensureTarget(); if(!selectedTarget){ log('대상이 없습니다.'); return; } clearTurnFlags(); const d=deal(actor, selectedTarget, 1); log(`👊 ${actor.name}의 공격 → ${selectedTarget.name} <b>${d}</b> 피해.`); checkWin(); endPlayerAct(); };
+  ui.s1.onclick = ()=> useSkill(0);
+  ui.s2.onclick = ()=> useSkill(1);
+  ui.guard.onclick = ()=>{ const a=aliveParty()[actingIndex]; a.guard=true; a.node.classList.add('guard'); log(`🛡️ ${a.name} 방어.`); endPlayerAct(); };
+  ui.item.onclick  = ()=>{ const a=aliveParty()[actingIndex]; if(a._potions<=0){ log('포션이 없습니다.'); return; } a._potions--; heal(a, 30); log(`🧪 ${a.name} 포션 사용 (남은 수량 ${a._potions}).`); endPlayerAct(); };
+  ui.next.onclick  = ()=>{ if(state!==State.WIN) return; wave++; spawnWave(); };
+
+  function useSkill(idx){
+    const a = aliveParty()[actingIndex]; const s=a.skills[idx]; if(!s) return; if(a.mp < s.cost){ log('MP가 부족합니다.'); return; } if(s.cool>0){ log('쿨다운 중입니다.'); return; }
+    ensureTarget(); if(!selectedTarget && aliveEnemies().length) selectedTarget = aliveEnemies()[0];
+    a.mp -= s.cost; s.cool = s.cd; updateBars(a);
+    const tgt = selectedTarget || aliveEnemies()[0];
+    const msg = s.use(a, tgt); log(msg);
+    // 전멸 체크
+    checkWin(); endPlayerAct();
+  }
+
+  function checkWin(){
+    for(const e of enemies){ if(!e.alive) e.node.style.opacity=.35; }
+    if(isWipe(aliveEnemies())){ battleEnd(true); }
+  }
+
+  // ===== 키보드 단축키 =====
+  window.addEventListener('keydown', (e)=>{
+    const k=e.key.toLowerCase(); if(state!==State.PLAYER) return;
+    if(k==='a') ui.attack.click();
+    if(k==='q') ui.s1.click();
+    if(k==='w') ui.s2.click();
+    if(k==='d') ui.guard.click();
+    if(k==='i') ui.item.click();
+    if(k==='n') ui.next.click();
+  });
+
+  // ===== 시작 =====
+  clearLog(); spawnWave(); beginTurn();
+})();
+</script>
+</body>
+</html>
